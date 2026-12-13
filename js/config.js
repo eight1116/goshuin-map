@@ -4,7 +4,7 @@ export const CONFIG = {
 
   // AI判別に使う Cloudflare Worker の URL（例: https://goshuin-identify.yourname.workers.dev）
   // 空のままなら AI 判別は使わず、寺社名は手入力・地図から選ぶ形になります。
-  AI_ENDPOINT: '',
+  AI_ENDPOINT: 'https://goshuin-map.eight0184.workers.dev/',
 
   // お問い合わせ用 Google フォームの URL（「送信」→ リンクのアイコン で出る URL）
   // 例: https://docs.google.com/forms/d/e/XXXXXXXX/viewform

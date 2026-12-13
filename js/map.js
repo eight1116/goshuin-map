@@ -1,0 +1,179 @@
+/* global L */
+import { $, $$, esc, fmtDate, mountChrome, loadMyGoshuin } from './common.js';
+import { imageUrl } from './store.js';
+import { placesInBBox, geocode, nameScore, distance, osmLink, reverseGeocode } from './geo.js';
+import { addOsmLayer, collectedIcon, pendingIcon } from './pins.js';
+
+mountChrome('map');
+
+const MIN_ZOOM_TODO = 12;
+const map = L.map('map', { zoomControl: true }).setView([36.2, 137.8], 5);
+addOsmLayer(map);
+const gotLayer = L.layerGroup().addTo(map);
+const todoLayer = L.layerGroup().addTo(map);
+
+let mine = [];          // 自分の御朱印
+let osmPlaces = [];     // 表示範囲の OSM 寺社
+let fetched = null;     // 取得済みの範囲
+let ctrl = null;
+let show = 'all', kind = 'all';
+
+// ---- 表示位置を URL の #緯度,経度,ズーム に保存 ----
+function readHash() {
+  const m = location.hash.slice(1).split(',').map(Number);
+  if (m.length === 3 && m.every(isFinite)) { map.setView([m[0], m[1]], m[2]); return true; }
+  return false;
+}
+const hadHash = readHash();
+map.on('moveend', () => {
+  const c = map.getCenter();
+  history.replaceState(null, '', `#${c.lat.toFixed(5)},${c.lng.toFixed(5)},${map.getZoom()}`);
+});
+
+// ---- 照合: OSM の寺社が取得済みかどうか ----
+function matchMine(p) {
+  return mine.find((g) =>
+    (g.osm_id && g.osm_id === p.osm_id && g.osm_type === p.osm_type) ||
+    (isFinite(g.lat) && distance(g.lat, g.lng, p.lat, p.lng) < 150 && nameScore(g.name, p.name) >= 0.5));
+}
+
+// ---- ポップアップ ----
+function popupFor(item) {
+  const el = document.createElement('div');
+  el.className = 'pop';
+  const tag = document.createElement('span');
+  tag.className = 'tag' + (item.kind === '寺院' ? ' t' : '');
+  tag.textContent = (item.got ? '取得済み · ' : '未取得 · ') + item.kind;
+  const h = document.createElement('h3'); h.textContent = item.name;
+  el.append(tag, h);
+  if (item.got) {
+    const g = item.got;
+    if (g.image) {
+      const img = document.createElement('img'); img.alt = `${g.name}の御朱印`;
+      img.src = imageUrl(g);
+      el.append(img);
+    }
+    const d = document.createElement('p'); d.textContent = `取得日 ${fmtDate(g.acquired_on)}`; el.append(d);
+  }
+  const ad = document.createElement('p'); ad.className = 'mute';
+  const zip = item.postal_code ? `〒${item.postal_code} ` : '';
+  ad.textContent = item.address ? zip + item.address : '住所を取得中…';
+  el.append(ad);
+  if (!item.address) {
+    reverseGeocode(item.lat, item.lng).then((a) => {
+      item.address = a.address; item.postal_code ||= a.postal_code;
+      ad.textContent = (item.postal_code ? `〒${item.postal_code} ` : '') + (a.address || '住所不明');
+    }).catch(() => { ad.textContent = '住所を取得できませんでした'; });
+  }
+  const links = document.createElement('p');
+  const osm = document.createElement('a'); osm.href = osmLink(item.lat, item.lng); osm.target = '_blank'; osm.rel = 'noopener'; osm.textContent = 'OpenStreetMap で開く';
+  links.append(osm);
+  el.append(links);
+  if (item.got) {
+    const a = document.createElement('a'); a.className = 'btn p'; a.href = `list.html#${encodeURIComponent(item.got.id)}`; a.textContent = 'コレクションで見る'; el.append(a);
+  } else {
+    const a = document.createElement('a'); a.className = 'btn p';
+    const qp = new URLSearchParams({ name: item.name, kind: item.kind, lat: item.lat, lng: item.lng, address: item.address || '', zip: item.postal_code || '' });
+    if (item.osm_id) { qp.set('osm_type', item.osm_type); qp.set('osm_id', item.osm_id); }
+    a.href = 'record.html?' + qp; a.textContent = 'この御朱印を記録する';
+    el.append(a);
+  }
+  return el;
+}
+
+// ---- 描画 ----
+const markers = new Map();
+function items() {
+  const got = mine.filter((g) => isFinite(g.lat)).map((g) => ({ key: 'g' + g.id, name: g.name, kind: g.kind, lat: g.lat, lng: g.lng, address: g.address, postal_code: g.postal_code, got: g, osm_id: g.osm_id, osm_type: g.osm_type }));
+  const todo = map.getZoom() >= MIN_ZOOM_TODO ? osmPlaces.filter((p) => !matchMine(p)).map((p) => ({ ...p, key: `o${p.osm_type}${p.osm_id}`, got: null })) : [];
+  return { got, todo };
+}
+function render() {
+  const { got, todo } = items();
+  const okKind = (x) => kind === 'all' || x.kind === kind;
+  const vg = show !== 'todo' ? got.filter(okKind) : [];
+  const vt = show !== 'got' ? todo.filter(okKind) : [];
+  gotLayer.clearLayers(); todoLayer.clearLayers(); markers.clear();
+  for (const it of vg) { const m = L.marker([it.lat, it.lng], { icon: collectedIcon(it.kind), zIndexOffset: 1000, title: it.name }).bindPopup(() => popupFor(it), { maxWidth: 260 }); gotLayer.addLayer(m); markers.set(it.key, m); }
+  for (const it of vt) { const m = L.marker([it.lat, it.lng], { icon: pendingIcon(it.kind), title: it.name }).bindPopup(() => popupFor(it), { maxWidth: 260 }); todoLayer.addLayer(m); markers.set(it.key, m); }
+
+  // 一覧（表示範囲内、中心に近い順）
+  const b = map.getBounds(), c = map.getCenter();
+  const inView = [...vg, ...vt].filter((x) => b.contains([x.lat, x.lng]))
+    .map((x) => ({ ...x, d: distance(c.lat, c.lng, x.lat, x.lng) })).sort((a, z) => a.d - z.d);
+  $('#cGot').textContent = got.filter(okKind).filter((x) => b.contains([x.lat, x.lng])).length;
+  $('#cTodo').textContent = map.getZoom() >= MIN_ZOOM_TODO ? todo.filter(okKind).filter((x) => b.contains([x.lat, x.lng])).length : '—';
+  $('#places').innerHTML = inView.slice(0, 120).map((x) => `<li><button type="button" data-key="${esc(x.key)}">
+      <span class="mk" style="background:${x.got ? (x.kind === '寺院' ? '#1b1a18' : '#d23a26') : (x.kind === '寺院' ? '#6b655d' : '#d98c80')}"></span>
+      <span><span class="nm">${esc(x.name)}</span><span class="ad">${esc(x.address || x.kind)}</span></span>
+      <span class="st${x.got ? ' got' : ''}">${x.got ? '取得済み' : '未取得'}</span></button></li>`).join('')
+    || `<li class="msg" style="padding:14px 8px">${map.getZoom() < MIN_ZOOM_TODO && !vg.length ? '地図を拡大すると、この範囲の寺社が表示されます。' : 'この範囲に表示できる寺社はありません。'}</li>`;
+}
+$('#places').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-key]'); if (!b) return;
+  const m = markers.get(b.dataset.key); if (!m) return;
+  map.setView(m.getLatLng(), Math.max(map.getZoom(), 16));
+  m.openPopup();
+  if (matchMedia('(max-width: 820px)').matches) $('#map').scrollIntoView({ behavior: 'smooth' });
+});
+
+// ---- 未取得の寺社を読み込む ----
+let timer = null;
+function scheduleFetch() {
+  clearTimeout(timer);
+  timer = setTimeout(fetchPlaces, 600);
+}
+async function fetchPlaces() {
+  if (map.getZoom() < MIN_ZOOM_TODO) {
+    $('#msg').textContent = `未取得の寺社は、地図を拡大（ズーム${MIN_ZOOM_TODO}以上）すると表示されます。`;
+    render(); return;
+  }
+  const v = map.getBounds();
+  if (fetched && fetched.contains(v)) { render(); return; }
+  const pad = v.pad(0.35);
+  ctrl?.abort(); ctrl = new AbortController();
+  $('#msg').innerHTML = '<span class="spin"></span>この範囲の寺社を読み込み中…';
+  try {
+    osmPlaces = await placesInBBox(pad.getSouth(), pad.getWest(), pad.getNorth(), pad.getEast(), ctrl.signal);
+    fetched = pad;
+    $('#msg').textContent = osmPlaces.length >= 600 ? '寺社が多いため一部のみ表示しています。拡大するとすべて表示されます。' : '寺社データ: OpenStreetMap';
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    $('#msg').textContent = '寺社データを読み込めませんでした。少し時間をおいて地図を動かしてください。';
+  }
+  render();
+}
+map.on('moveend', () => { render(); scheduleFetch(); });
+
+// ---- フィルター・検索・現在地 ----
+$$('.chips [data-v]').forEach((b) => b.onclick = () => { show = b.dataset.v; $$('.chips [data-v]').forEach((x) => x.setAttribute('aria-pressed', x === b)); render(); });
+$$('.chips [data-k]').forEach((b) => b.onclick = () => { kind = b.dataset.k; $$('.chips [data-k]').forEach((x) => x.setAttribute('aria-pressed', x === b)); render(); });
+$('#searchForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const q = $('#q').value.trim(); if (!q) return;
+  $('#msg').textContent = '検索中…';
+  try {
+    const r = await geocode(q);
+    if (!r.length) { $('#msg').textContent = '見つかりませんでした。'; return; }
+    map.setView([r[0].lat, r[0].lng], 15);
+    $('#msg').textContent = r[0].display;
+  } catch { $('#msg').textContent = '検索できませんでした。'; }
+};
+$('#locate').onclick = () => {
+  if (!navigator.geolocation) { $('#msg').textContent = 'この端末では現在地を使えません。'; return; }
+  $('#msg').textContent = '現在地を取得中…';
+  navigator.geolocation.getCurrentPosition(
+    (p) => { map.setView([p.coords.latitude, p.coords.longitude], 15); L.circleMarker([p.coords.latitude, p.coords.longitude], { radius: 7, color: '#fff', weight: 3, fillColor: '#2a7de1', fillOpacity: 1 }).addTo(map); },
+    () => { $('#msg').textContent = '現在地を取得できませんでした（位置情報の許可を確認してください）。'; },
+    { enableHighAccuracy: true, timeout: 10000 });
+};
+
+// ---- 自分の御朱印 ----
+(async () => {
+  try { mine = await loadMyGoshuin(); } catch { $('#msg').textContent = '記録を読み込めませんでした。'; }
+  if (!hadHash && mine.some((g) => isFinite(g.lat))) {
+    const pts = mine.filter((g) => isFinite(g.lat)).map((g) => [g.lat, g.lng]);
+    map.fitBounds(pts, { padding: [40, 40], maxZoom: 14 });
+  }
+  render(); scheduleFetch();
+})();

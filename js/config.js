@@ -8,7 +8,7 @@ export const CONFIG = {
 
   // お問い合わせ用 Google フォームの URL（「送信」→ リンクのアイコン で出る URL）
   // 例: https://docs.google.com/forms/d/e/XXXXXXXX/viewform
-  GOOGLE_FORM_URL: '',
+  GOOGLE_FORM_URL: 'https://forms.gle/MhyQ4SmKf5bYytCW7',
 
   // お問い合わせページに表示する運営者情報
   OPERATOR: {

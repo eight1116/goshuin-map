@@ -21,7 +21,7 @@ export const CONFIG = {
   SUPPORT_LINKS: [
     { label: 'Ko-fi で支援する', note: 'コーヒー1杯分から', url: '' },
     { label: 'OFUSE で応援する', note: 'ファンレターと一緒に', url: '' },
-    { label: 'GitHub Sponsors', note: '毎月の継続支援', url: '' },
+    { label: 'GitHub Sponsors', note: '毎月の継続支援や開発費は', url: 'https://github.com/sponsors/eight1116' },
     { label: 'Amazon ほしい物リスト', note: '開発に使う物品', url: '' },
   ],
 };

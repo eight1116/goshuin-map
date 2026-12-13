@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>寺社データ作成ツール | 御朱印マップ（運営者用）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@700;900&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/style.css">
+<style>
+body { padding-bottom: 0; }
+.top { background: var(--ink); color: var(--bg); padding: 18px 0; }
+.top h1 { font-size: clamp(24px, 5vw, 34px); }
+.top p { margin: 4px 0 0; opacity: .8; font-size: 14px; }
+.top a { color: inherit; }
+section.card { border: 1px solid var(--line); border-radius: 20px; padding: 20px; margin: 20px 0; }
+section.card h2 { font-size: 24px; margin-bottom: 6px; }
+section.card > p { color: var(--mute); margin: 0 0 14px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.row .fld { min-width: 200px; }
+.out { margin-top: 12px; font-size: 14px; }
+.out .ok { color: var(--ok); font-weight: 700; }
+.out .ng { color: var(--shu); font-weight: 700; }
+.bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin-top: 8px; }
+.bar i { display: block; height: 100%; width: 0; background: var(--shu); }
+.scroll { overflow-x: auto; margin-top: 12px; }
+table { border-collapse: collapse; font-size: 13px; min-width: 640px; width: 100%; }
+th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: start; vertical-align: top; }
+th { color: var(--mute); font-weight: 500; }
+.prefs { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px; margin: 8px 0 14px; }
+.prefs label { display: flex; gap: 6px; align-items: center; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; }
+ol.how { margin: 0; padding-inline-start: 1.4em; color: var(--mute); }
+ol.how li { margin: 4px 0; }
+code { font-size: 13px; }
+.refs { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin-top: 12px; }
+.refs figure { margin: 0; border: 1px solid var(--line); border-radius: 12px; padding: 6px; font-size: 12px; position: relative; }
+.refs img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; background: var(--line); }
+.refs figcaption { margin-top: 4px; }
+.refs button { position: absolute; right: 4px; top: 4px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgb(0 0 0 / .6); color: #fff; }
+</style>
+</head>
+<body>
+<div class="top"><div class="wrap"><h1>寺社データ作成ツール</h1><p>運営者用のページです（検索エンジンには載りません）。<a href="../index.html">サイトへ戻る</a></p></div></div>
+<main class="wrap">
+
+  <section class="card">
+    <h2>全体の流れ</h2>
+    <ol class="how">
+      <li>①で都道府県を選び、OpenStreetMap にある神社・寺院の一覧を CSV で書き出す</li>
+      <li>CSV を Google スプレッドシートで開き、御朱印がいただける寺社の <code>goshuin</code> 列に「あり」「書き置きのみ」などを書く（空欄・「なし」の行はサイトに出ません）。<code>features</code> 列に御朱印の特徴（墨書きの文字、印の文言など）を書くと、AI判別の精度が上がります</li>
+      <li>スプレッドシートを CSV でダウンロードし、②で読み込んで確認する。必要なら住所を補完して保存</li>
+      <li>できた CSV を <code>data/</code> フォルダに置き、③で <code>data/index.json</code> を作り直してアップロード</li>
+      <li>（任意）④で、自分で撮った御朱印の写真を「見本」として登録すると、見た目の照合と AI の見比べに使われ、草書で読みにくい御朱印も当たりやすくなります</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2>① OpenStreetMap から書き出す</h2>
+    <p>指定した都道府県の、名前のある神社・寺院をすべて書き出します。件数が多い都道府県は1〜3分かかります。</p>
+    <div class="row">
+      <label class="fld">都道府県<select id="pref"></select></label>
+      <button class="btn p" type="button" id="exportBtn">CSV を書き出す</button>
+    </div>
+    <div class="out" id="exportOut" role="status"></div>
+  </section>
+
+  <section class="card">
+    <h2>② CSV を確認・住所を補完する</h2>
+    <p>編集した CSV を読み込むと、表示される件数とおかしな行を確認できます。住所が空の行は、位置から住所を入れられます（OpenStreetMap の住所検索の決まりで1秒に1件、御朱印ありの行だけ）。</p>
+    <div class="row">
+      <label class="btn">CSV を読み込む<input type="file" id="csvIn" accept=".csv,text/csv" hidden></label>
+      <button class="btn" type="button" id="fillBtn" disabled>住所を補完する</button>
+      <button class="btn ghost" type="button" id="stopBtn" hidden>止める</button>
+      <button class="btn p" type="button" id="saveBtn" disabled>CSV を保存</button>
+    </div>
+    <div class="bar" id="bar" hidden><i></i></div>
+    <div class="out" id="checkOut" role="status"></div>
+    <div class="scroll" id="preview"></div>
+  </section>
+
+  <section class="card">
+    <h2>③ data/index.json を作る</h2>
+    <p><code>data/</code> に置いた都道府県にチェックを入れて保存し、できた <code>index.json</code> を <code>data/</code> フォルダに上書きしてください。ファイル名は <code>26.csv</code>（京都府）のように都道府県番号にします。</p>
+    <div class="prefs" id="prefs"></div>
+    <button class="btn p" type="button" id="indexBtn">index.json を保存</button>
+    <div class="out" id="indexOut"></div>
+  </section>
+  <section class="card">
+    <h2>④ 見本の御朱印を登録する</h2>
+    <p>自分で撮影した御朱印の写真を寺社ごとに登録します。記録ページで写真を撮ると、朱印の形と位置が似た見本を探して候補に出し、AI にも見本画像を見比べさせます。②で CSV を読み込んでから使ってください。ほかの人が撮った写真やほかのサイトの画像は使わないでください。</p>
+    <div class="row">
+      <label class="fld" style="flex:1 1 260px">寺社<select id="refPlace" disabled><option>②で CSV を読み込んでください</option></select></label>
+      <label class="btn">写真を選ぶ<input type="file" id="refIn" accept="image/*" multiple hidden></label>
+      <label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" id="refAuto" checked>自動で切り抜く</label>
+    </div>
+    <div class="refs" id="refList"></div>
+    <div class="row" style="margin-top:12px"><button class="btn p" type="button" id="refSave" disabled>見本データを書き出す（zip）</button></div>
+    <div class="out" id="refOut"></div>
+  </section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script type="module" src="../js/tools.js"></script>
+</body>
+</html>

@@ -16,6 +16,7 @@ const todoLayer = L.layerGroup().addTo(map);
 
 let mine = [];          // 自分の御朱印
 let places = [];        // 運営者が登録した「御朱印のある寺社」
+let allPlaces = [];     // 御朱印欄が空の寺社も含む全件（授与場所を探す用）
 let show = 'all', kind = 'all';
 
 // ---- 表示位置を URL の #緯度,経度,ズーム に保存 ----
@@ -37,13 +38,63 @@ function matchMine(p) {
     (isFinite(g.lat) && distance(g.lat, g.lng, p.lat, p.lng) < 150 && nameScore(g.name, p.name) >= 0.5));
 }
 
+// ---- 別の場所での授与（特徴やメモに「○○にて授与」「○○で授与」と書いてある場合） ----
+const GRANT_RE = /([^\s、。,，（）()「」]{2,30}?)(?:にて|で)(?:御朱印を?)?授与/;
+const grantCache = new Map();
+/** 「○○にて授与」の○○を、登録している寺社から探す（同じ名前が複数あれば一番近いもの） */
+function grantedAt(item) {
+  if (grantCache.has(item.id)) return grantCache.get(item.id);
+  const m = `${item.features || ''} ${item.note || ''}`.match(GRANT_RE);
+  let best = null;
+  if (m) {
+    const name = m[1];
+    for (const q of allPlaces) {
+      if (q.id === item.id) continue;
+      const sc = nameScore(name, q.name);
+      if (sc < 0.85) continue;
+      const d = distance(item.lat, item.lng, q.lat, q.lng);
+      if (d > 50000) continue; // 50km より遠い同名の寺社は別物とみなす
+      const v = sc * 1e6 - d;
+      if (!best || v > best.v) best = { q, v };
+    }
+  }
+  const r = best ? best.q : null;
+  if (places.length) grantCache.set(item.id, r);
+  return r;
+}
+let grantedHere = new Map(); // 授与場所の id → そこで授与している寺社
+function buildGrantIndex() {
+  grantCache.clear(); grantedHere = new Map();
+  for (const p of places) { const at = grantedAt(p); if (at) { if (!grantedHere.has(at.id)) grantedHere.set(at.id, []); grantedHere.get(at.id).push(p); } }
+}
+const fmtDist = (m) => (m < 1000 ? `${Math.round(m / 10) * 10}m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)}km`);
+/** 押すとその寺社へ移動して吹き出しを開くリンク */
+let tempMarker = null; // 地図に載っていない授与場所を一時的に示す印
+function jumpLink(q) {
+  const a = document.createElement('a'); a.href = '#'; a.textContent = q.name;
+  a.onclick = (e) => {
+    e.preventDefault(); userMoved = true;
+    const mineHit = matchMine(q);
+    const key = mineHit ? 'g' + mineHit.id : 'p' + q.id;
+    map.setView([q.lat, q.lng], Math.max(map.getZoom(), 16));
+    if (markers.has(key)) { openKey = key; markers.get(key).openPopup(); return; }
+    // 御朱印欄が空で地図に出していない寺社は、一時的な印で場所を示す
+    if (tempMarker) tempMarker.remove();
+    tempMarker = L.circleMarker([q.lat, q.lng], { radius: 9, color: '#d23a26', weight: 3, fillColor: '#fff', fillOpacity: 1 })
+      .bindPopup(() => popupFor({ ...q, key: 't' + q.id, got: null, here: true }), { maxWidth: 260 }).addTo(map);
+    tempMarker.on('popupclose', () => { if (tempMarker) { tempMarker.remove(); tempMarker = null; } });
+    tempMarker.openPopup();
+  };
+  return a;
+}
+
 // ---- ポップアップ ----
 function popupFor(item) {
   const el = document.createElement('div');
   el.className = 'pop';
   const tag = document.createElement('span');
   tag.className = 'tag' + (item.kind === '寺院' ? ' t' : '');
-  tag.textContent = (item.got ? '取得済み · ' : '未取得 · ') + item.kind;
+  tag.textContent = (item.here ? '授与場所 · ' : item.got ? '取得済み · ' : '未取得 · ') + item.kind;
   const h = document.createElement('h3'); h.textContent = item.name;
   el.append(tag, h);
   if (item.got) {
@@ -56,9 +107,33 @@ function popupFor(item) {
     const d = document.createElement('p'); d.textContent = `取得日 ${fmtDate(g.acquired_on)}`; el.append(d);
   }
   if (!item.got) {
-    for (const [label, v] of [['御朱印', item.goshuin], ['受付', item.hours], [feeLabel(item.kind), fmtFee(item.fee)], ['メモ', item.note]]) {
+    for (const [label, v] of [['御朱印', item.goshuin], ['受付', item.hours], [feeLabel(item.kind), fmtFee(item.fee)], ['特徴', item.features], ['メモ', item.note]]) {
       if (!v) continue;
       const p = document.createElement('p'); p.textContent = `${label}: ${v}`; el.append(p);
+    }
+    // 御朱印を別の寺社で授与している場合は、その寺社へ移動できるようにする
+    const at = grantedAt(item);
+    if (at) {
+      const p = document.createElement('p');
+      p.append('授与場所: ', jumpLink(at), `（ここから約${fmtDist(distance(item.lat, item.lng, at.lat, at.lng))}）`);
+      el.append(p);
+    } else {
+      // 登録データにない授与場所（売店・案内所など）は Google マップで名前を検索できるようにする
+      const m = `${item.features || ''} ${item.note || ''}`.match(GRANT_RE);
+      if (m) {
+        const area = (String(item.address || '').match(/^(.+?[都道府県])?(.+?郡)?(.+?[市町村])/) || [''])[0];
+        const a = document.createElement('a');
+        a.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${area} ${m[1]}`.trim())}`;
+        a.rel = 'noopener'; if (!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) a.target = '_blank';
+        a.textContent = `${m[1]}を Google マップで探す`;
+        const p = document.createElement('p'); p.append('授与場所: ', a); el.append(p);
+      }
+    }
+    const here = (grantedHere.get(item.id) || []).filter((x) => x.id !== item.id);
+    if (here.length) {
+      const p = document.createElement('p'); p.append('こちらで授与している御朱印: ');
+      here.forEach((x, i) => { if (i) p.append('、'); p.append(jumpLink(x)); });
+      el.append(p);
     }
     if (item.checked_on) { const p = document.createElement('p'); p.className = 'mute small'; p.textContent = `情報確認日 ${fmtDate(item.checked_on)}`; el.append(p); }
   }
@@ -203,6 +278,8 @@ $('#locate').onclick = () => {
   render();
   const r = await loadPlaces();
   places = r.places;
+  allPlaces = r.all || r.places;
+  buildGrantIndex();
   const why = [];
   if (r.error === 'index') why.push('data/index.json を読み込めません（ファイルを直接開いている場合は、GitHub Pages などのサーバー上で開いてください）');
   else if (!r.prefectures.length) why.push('data/index.json の prefectures にファイルが登録されていません');

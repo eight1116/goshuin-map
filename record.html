@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>御朱印を記録する | 御朱印マップ</title>
+<meta name="description" content="御朱印の写真を撮ると、自動で切り抜いて寺社を判別し、住所と位置を記録します。">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#d23a26">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@700;900&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="css/style.css">
+<style>
+.steps { display: grid; gap: 18px; padding-bottom: 40px; }
+.step { border: 1px solid var(--line); border-radius: 20px; padding: 18px; background: var(--bg); }
+.step > header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.num { width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--shu); color: #fff; display: grid; place-items: center; font: 900 17px/1 "Zen Old Mincho", serif; }
+.step.off { opacity: .45; }
+.step.off > :not(header) { display: none !important; }
+.pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pick label { display: grid; place-items: center; gap: 6px; min-height: 130px; border: 2px dashed var(--line); border-radius: 16px; cursor: pointer; font-weight: 700; text-align: center; padding: 12px; }
+.pick label:hover, .pick label:focus-within { border-color: var(--shu); color: var(--shu); }
+.pick svg { width: 34px; height: 34px; }
+#cropCanvas { width: 100%; display: block; touch-action: none; border-radius: 12px; background: #000; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+.tools .grow { margin-inline-start: auto; }
+.res { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 680px) { .res { grid-template-columns: minmax(0, 1fr); } .res .shot { max-width: 220px; } }
+.shot img { width: 100%; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
+.status { border-radius: 14px; background: var(--card); padding: 12px 14px; margin-bottom: 14px; }
+.status .big { display: block; font: 900 24px/1.25 "Zen Old Mincho", serif; margin-bottom: 2px; }
+.conf { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--line); }
+.log { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--mute); }
+.read { white-space: pre-wrap; font-size: 14px; color: var(--mute); margin-top: 8px; }
+.cands { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.cands button { min-height: 40px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); padding: 0 12px; font-size: 14px; }
+.similar { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 8px; margin: 0 0 14px; }
+.similar button { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: center; text-align: start; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 6px; min-height: 64px; font-size: 14px; font-weight: 700; }
+.similar > span { grid-column: 1 / -1; }
+.similar img { width: 44px; height: 58px; object-fit: cover; border-radius: 6px; background: var(--line); }
+.similar small { display: block; font-weight: 400; font-size: 12px; color: var(--mute); }
+#miniMap { height: 260px; border-radius: 14px; border: 1px solid var(--line); margin-top: 4px; }
+.maptools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.acts { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; margin-top: 16px; }
+.err { color: var(--shu); font-size: 14px; min-height: 1em; }
+.done { text-align: center; padding: 26px 10px; }
+.done img { width: 180px; margin: 0 auto 14px; border-radius: 12px; }
+.done .acts { justify-content: center; }
+.prefill { background: var(--shu-soft); color: var(--ink); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--bg); color: var(--ink); }
+</style>
+</head>
+<body>
+<main class="wrap" id="main">
+  <div class="page-head"><h1>御朱印を記録する</h1><p>写真を撮ると御朱印の形に合わせて切り抜き、どこの寺社かを判別して住所と位置を記録します。</p></div>
+  <div class="steps" id="steps" hidden>
+    <div class="prefill" id="prefill" hidden></div>
+
+    <section class="step" id="s1">
+      <header><span class="num">一</span><h2>写真を撮る</h2></header>
+      <div class="pick">
+        <label><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>カメラで撮影<input type="file" accept="image/*" capture="environment" id="camIn" hidden></label>
+        <label><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="m4 16 5-5 4 4 3-3 4 4"/><circle cx="15" cy="9" r="1.5"/></svg>写真を選ぶ<input type="file" accept="image/*" id="fileIn" hidden></label>
+      </div>
+      <p class="mute small">御朱印帳を平らに置き、ページ全体が写るように撮ると切り抜きの精度が上がります。</p>
+    </section>
+
+    <section class="step off" id="s2">
+      <header><span class="num">二</span><h2>切り抜く範囲を確認</h2></header>
+      <p class="mute small" id="cropMsg">御朱印の四隅を自動で検出しました。ずれていれば赤い丸をドラッグして合わせてください。</p>
+      <canvas id="cropCanvas"></canvas>
+      <div class="tools">
+        <button class="btn s ghost" type="button" id="autoBtn">自動検出</button>
+        <button class="btn s ghost" type="button" id="fullBtn">写真全体</button>
+        <button class="btn s ghost" type="button" id="rotBtn">90°回転</button>
+        <button class="btn p grow" type="button" id="cropBtn">この範囲で切り抜く</button>
+      </div>
+    </section>
+
+    <section class="step off" id="s3">
+      <header><span class="num">三</span><h2>寺社を確認して記録</h2></header>
+      <div class="res">
+        <div class="shot"><img id="shot" alt="切り抜いた御朱印"></div>
+        <form id="frm" novalidate>
+          <div class="status" id="status"></div>
+          <div class="cands" id="cands" hidden></div>
+          <div class="similar" id="similar" hidden></div>
+          <div class="grid2">
+            <label class="fld w">寺社名<input id="fName" required autocomplete="off"></label>
+            <label class="fld">種類<select id="fKind"><option>神社</option><option>寺院</option><option>その他</option></select></label>
+            <label class="fld">取得日（参拝日）<input id="fDate" type="date"></label>
+            <label class="fld">郵便番号<input id="fZip" autocomplete="off" inputmode="numeric" placeholder="612-0882"></label>
+            <label class="fld">都道府県<input id="fPref" autocomplete="off"></label>
+            <label class="fld w">市区町村<input id="fCity" autocomplete="off"></label>
+            <label class="fld w">住所（番地まで）<input id="fAddr" autocomplete="off" placeholder="京都府京都市伏見区深草藪之内町68"></label>
+            <div class="fld w">位置（ピンをドラッグして調整できます）<div id="miniMap"></div>
+              <div class="maptools">
+                <button class="btn s ghost" type="button" id="geoNameBtn">名前で位置を探す</button>
+                <button class="btn s ghost" type="button" id="revBtn">ピンの位置から住所を入れる</button>
+                <span class="mute small" id="llText"></span>
+              </div>
+            </div>
+            <label class="fld w">メモ<textarea id="fMemo" rows="2" placeholder="書き置き、限定御朱印、初穂料など"></textarea></label>
+          </div>
+          <p class="err" id="err"></p>
+          <div class="acts">
+            <button class="btn ghost" type="button" id="aiBtn" hidden>AIで判別する</button>
+            <button class="btn ghost" type="button" id="aiStrongBtn" hidden>高精度で判別し直す</button>
+            <button class="btn ghost" type="button" id="restartBtn">撮り直す</button>
+            <button class="btn p" type="submit" id="saveBtn">記録する</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <section class="step" id="s4" hidden>
+      <div class="done"><img id="doneImg" alt=""><h2 id="doneTitle">記録しました</h2><p class="mute" id="doneSub"></p>
+        <div class="acts"><a class="btn" href="map.html" id="doneMap">マップで見る</a><a class="btn" href="list.html">コレクションを見る</a><button class="btn p" type="button" id="againBtn">続けて記録する</button></div></div>
+    </section>
+  </div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+  // JavaScript の読み込みに失敗したとき（ファイルの入れ忘れ・古いキャッシュなど）に知らせる
+  function showLoadErr(msg) {
+    if (window.__appReady || document.getElementById('loadErr')) return;
+    var d = document.createElement('div'); d.id = 'loadErr';
+    d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#fff3f0;color:#7a1d12;border:1px solid #d23a26;border-radius:10px;padding:10px 12px;font:14px/1.6 sans-serif';
+    d.textContent = 'ページの読み込みに失敗しました。再読み込み（Ctrl+Shift+R）を試し、直らなければ js フォルダのファイルがすべて最新か確かめてください。詳細: ' + (msg || 'ファイルが見つからないか、古いままです');
+    (document.body || document.documentElement).appendChild(d);
+  }
+  addEventListener('error', function (e) { setTimeout(function () { showLoadErr(e.message); }, 0); });
+  addEventListener('load', function () { setTimeout(function () { showLoadErr(''); }, 3000); });
+</script>
+<script type="module" src="js/record.js"></script>
+</body>
+</html>

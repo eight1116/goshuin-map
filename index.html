@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>御朱印マップ — 御朱印を撮って、地図に記録する</title>
+<meta name="description" content="御朱印の写真を撮るだけで、どこの寺社かを判別して地図に記録。集めた御朱印とまだの寺社をひと目で確認できます。">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#d23a26">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@700;900&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<style>
+.hero { background: var(--shu); color: #fff; }
+.hero .wrap { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 32px; align-items: center; padding-block: 44px 54px; }
+.hero h1 { font-size: clamp(36px, 7vw, 60px); line-height: 1.08; }
+.hero p { font-size: 17px; opacity: .92; max-width: 34em; }
+.hero .btn { background: #fff; color: var(--shu); border-color: #fff; }
+.hero .btn.o { background: transparent; color: #fff; }
+.hero .acts { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 22px; }
+.book { justify-self: center; width: min(320px, 80vw); aspect-ratio: 3 / 4; background: #fbf8f2; border-radius: 10px; box-shadow: 0 24px 50px rgb(0 0 0 / .3); position: relative; transform: rotate(3deg); color: #1b1a18; overflow: hidden; }
+.book .v { position: absolute; top: 10%; left: 50%; transform: translateX(-50%); writing-mode: vertical-rl; font: 900 clamp(30px, 7vw, 44px)/1 "Zen Old Mincho", serif; letter-spacing: .12em; }
+.book .h { position: absolute; top: 9%; right: 14%; writing-mode: vertical-rl; font: 700 18px/1 "Zen Old Mincho", serif; letter-spacing: .3em; }
+.book .d { position: absolute; bottom: 9%; left: 14%; writing-mode: vertical-rl; font: 700 14px/1 "Zen Old Mincho", serif; letter-spacing: .2em; }
+.book .stamp { position: absolute; top: 34%; left: 50%; width: 46%; aspect-ratio: 1; transform: translateX(-50%) rotate(-4deg); border: 5px solid #d23a26; border-radius: 6px; display: grid; place-items: center; color: #d23a26; font: 900 clamp(22px, 5vw, 30px)/1.1 "Zen Old Mincho", serif; text-align: center; opacity: .85; mix-blend-mode: multiply; }
+@media (max-width: 760px) { .hero .wrap { grid-template-columns: minmax(0, 1fr); padding-block: 30px 40px; } .book { width: min(240px, 66vw); } }
+.how { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; padding-block: 40px; }
+@media (max-width: 760px) { .how { grid-template-columns: minmax(0, 1fr); } }
+.how div { border-top: 3px solid var(--shu); padding-top: 14px; }
+.how b { font: 900 34px/1 "Zen Old Mincho", serif; color: var(--shu); }
+.how h2 { font-size: 22px; margin: 8px 0 6px; }
+.how p { margin: 0; color: var(--mute); }
+.recent { padding-bottom: 48px; }
+.recent .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 14px; margin-top: 14px; }
+.recent a { color: inherit; text-decoration: none; }
+.recent .img { aspect-ratio: 3 / 4; border-radius: 12px; background: var(--card) center / cover; border: 1px solid var(--line); }
+.recent h3 { font-size: 16px; margin-top: 6px; }
+.recent .head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <h1>御朱印を撮って、<br>地図に残す。</h1>
+        <p>写真を撮るだけで御朱印の形に切り抜き、どこの寺社かを判別して、番地までの住所と位置を記録します。集めた御朱印と、まだ訪れていない近くの寺社を地図で見比べられます。</p>
+        <div class="acts"><a class="btn" href="record.html">御朱印を記録する</a><a class="btn o" href="map.html">マップを見る</a></div>
+      </div>
+      <div class="book" aria-hidden="true"><span class="h">奉拝</span><span class="v">御朱印</span><span class="stamp">参拝<br>之証</span><span class="d">令和八年十二月</span></div>
+    </div>
+  </section>
+  <section class="wrap how">
+    <div><b>一</b><h2>撮る</h2><p>御朱印帳のページを撮影。四隅を自動で見つけて、まっすぐに切り抜きます。</p></div>
+    <div><b>二</b><h2>判別する</h2><p>墨書きと朱印を AI が読み取り、寺社名と住所・位置を提案します。</p></div>
+    <div><b>三</b><h2>地図で巡る</h2><p>集めた御朱印は朱色のピンに。まだの寺社も地図で探せます。</p></div>
+  </section>
+  <section class="wrap recent" id="recent" hidden>
+    <div class="head"><h2>最近の御朱印</h2><a href="list.html">コレクションをすべて見る</a></div>
+    <div class="row" id="row"></div>
+  </section>
+</main>
+<script>
+  // JavaScript の読み込みに失敗したとき（ファイルの入れ忘れ・古いキャッシュなど）に知らせる
+  function showLoadErr(msg) {
+    if (window.__appReady || document.getElementById('loadErr')) return;
+    var d = document.createElement('div'); d.id = 'loadErr';
+    d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#fff3f0;color:#7a1d12;border:1px solid #d23a26;border-radius:10px;padding:10px 12px;font:14px/1.6 sans-serif';
+    d.textContent = 'ページの読み込みに失敗しました。再読み込み（Ctrl+Shift+R）を試し、直らなければ js フォルダのファイルがすべて最新か確かめてください。詳細: ' + (msg || 'ファイルが見つからないか、古いままです');
+    (document.body || document.documentElement).appendChild(d);
+  }
+  addEventListener('error', function (e) { setTimeout(function () { showLoadErr(e.message); }, 0); });
+  addEventListener('load', function () { setTimeout(function () { showLoadErr(''); }, 3000); });
+</script>
+<script type="module">
+import { $, esc, mountChrome, loadMyGoshuin } from './js/common.js';
+import { imageUrl } from './js/store.js';
+mountChrome('');
+const all = (await loadMyGoshuin().catch(() => [])).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 6);
+if (all.length) {
+  $('#row').innerHTML = all.map((g) => `<a href="list.html#${esc(g.id)}"><div class="img" style="background-image:url('${esc(imageUrl(g))}')"></div><h3>${esc(g.name)}</h3></a>`).join('');
+  $('#recent').hidden = false;
+}
+</script>
+</body>
+</html>

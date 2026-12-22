@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>マップ | 御朱印マップ</title>
+<meta name="description" content="集めた御朱印と、まだ集めていない近くの寺社を OpenStreetMap の地図で見られます。">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#d23a26">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@700;900&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="css/style.css">
+<style>
+.site-foot { display: none; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; height: calc(100dvh - var(--head-h)); }
+#map { height: 100%; z-index: 0; }
+.side { border-inline-start: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
+.side-top { padding: 14px 16px 10px; display: grid; gap: 10px; border-bottom: 1px solid var(--line); }
+.search { display: flex; gap: 8px; }
+.search input { flex: 1; min-height: 44px; font-size: 16px; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; background: var(--card); }
+.counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.counts div { border-radius: 12px; padding: 8px 12px; background: var(--card); }
+.counts b { font: 900 26px/1.1 "Zen Old Mincho", serif; display: block; }
+.counts .got b { color: var(--shu); }
+.counts span { font-size: 12px; color: var(--mute); }
+.msg { font-size: 13px; color: var(--mute); min-height: 1.2em; margin: 0; }
+.places { list-style: none; margin: 0; padding: 6px 8px 16px; overflow-y: auto; flex: 1; }
+.places li button { width: 100%; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; text-align: start; padding: 10px 8px; border: 0; border-bottom: 1px solid var(--line); background: transparent; min-height: 52px; }
+.places li button:hover { background: var(--card); }
+.places .nm { font-weight: 700; }
+.places .ad { display: block; font-size: 12px; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.places .st { font-size: 12px; font-weight: 700; color: var(--mute); }
+.places .st.got { color: var(--shu); }
+.mk { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--line); }
+.locate { position: absolute; z-index: 500; right: 10px; bottom: 26px; width: 46px; height: 46px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); display: grid; place-items: center; box-shadow: 0 2px 8px rgb(0 0 0 / .2); }
+.mapwrap { position: relative; }
+.legend { position: absolute; z-index: 500; left: 10px; bottom: 26px; right: 66px; width: max-content; max-width: calc(100% - 76px); flex-wrap: wrap; background: var(--bg); border-radius: 12px; padding: 6px 10px; font-size: 12px; display: flex; gap: 10px; box-shadow: 0 2px 8px rgb(0 0 0 / .2); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-inline-end: 4px; vertical-align: -1px; }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--bg); color: var(--ink); }
+@media (max-width: 820px) {
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: 58dvh auto; height: auto; }
+  .side { border: 0; border-top: 1px solid var(--line); overflow: visible; }
+  .places { overflow: visible; }
+}
+</style>
+</head>
+<body>
+<main class="layout">
+  <div class="mapwrap">
+    <div id="map" role="region" aria-label="御朱印の地図"></div>
+    <div class="legend" aria-hidden="true"><span><i style="background:#d23a26"></i>取得済みの神社</span><span><i style="background:#1b1a18"></i>取得済みの寺院</span><span><i style="background:#d98c80;opacity:.8"></i>未取得の神社</span><span><i style="background:#6b655d"></i>未取得の寺院</span></div>
+    <button class="locate" id="locate" type="button" aria-label="現在地へ移動"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+  </div>
+  <aside class="side" aria-label="表示中の寺社">
+    <div class="side-top">
+      <form class="search" id="searchForm" role="search"><input id="q" type="search" placeholder="地名・寺社名で移動" aria-label="地名・寺社名で移動"><button class="btn s p" type="submit">移動</button></form>
+      <div class="chips" role="group" aria-label="表示する寺社">
+        <button type="button" data-v="all" aria-pressed="true">すべて</button><button type="button" data-v="got" aria-pressed="false">取得済み</button><button type="button" data-v="todo" aria-pressed="false">未取得</button>
+      </div>
+      <div class="chips" role="group" aria-label="種類">
+        <button type="button" data-k="all" aria-pressed="true">神社・寺院</button><button type="button" data-k="神社" aria-pressed="false">神社</button><button type="button" data-k="寺院" aria-pressed="false">寺院</button>
+      </div>
+      <div class="counts"><div class="got"><b id="cGot">0</b><span>この範囲の取得済み</span></div><div><b id="cTodo">—</b><span>この範囲の未取得</span></div></div>
+      <p class="msg" id="msg" role="status"></p>
+    </div>
+    <ul class="places" id="places"></ul>
+  </aside>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+  // JavaScript の読み込みに失敗したとき（ファイルの入れ忘れ・古いキャッシュなど）に知らせる
+  function showLoadErr(msg) {
+    if (window.__appReady || document.getElementById('loadErr')) return;
+    var d = document.createElement('div'); d.id = 'loadErr';
+    d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#fff3f0;color:#7a1d12;border:1px solid #d23a26;border-radius:10px;padding:10px 12px;font:14px/1.6 sans-serif';
+    d.textContent = 'ページの読み込みに失敗しました。再読み込み（Ctrl+Shift+R）を試し、直らなければ js フォルダのファイルがすべて最新か確かめてください。詳細: ' + (msg || 'ファイルが見つからないか、古いままです');
+    (document.body || document.documentElement).appendChild(d);
+  }
+  addEventListener('error', function (e) { setTimeout(function () { showLoadErr(e.message); }, 0); });
+  addEventListener('load', function () { setTimeout(function () { showLoadErr(''); }, 3000); });
+</script>
+<script type="module" src="js/map.js"></script>
+</body>
+</html>

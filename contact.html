@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>お問い合わせ・支援 | 御朱印マップ</title>
+<meta name="description" content="御朱印マップの運営者へのお問い合わせ、不具合の報告、運営の支援はこちらから。">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#d23a26">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@700;900&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<style>
+.cols { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 28px; padding-bottom: 48px; align-items: start; }
+@media (max-width: 820px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.box { border: 1px solid var(--line); border-radius: 20px; padding: 22px; }
+.box h2 { margin-bottom: 6px; }
+.box > p { margin: 0 0 16px; color: var(--mute); }
+.gform { width: 100%; height: min(1100px, 80vh); border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.form-acts { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.support { background: var(--shu); color: #fff; border-color: var(--shu); }
+.support > p { color: rgb(255 255 255 / .85); }
+.links { display: grid; gap: 10px; }
+.links a { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 56px; padding: 10px 16px; border-radius: 14px; background: #fff; color: #1b1a18; text-decoration: none; font-weight: 700; }
+.links a span { font-weight: 400; font-size: 13px; color: #6b655d; }
+.op { margin-top: 20px; }
+.op h3 { margin-bottom: 6px; }
+.op p { margin: 4px 0; }
+.err { color: var(--shu); font-size: 14px; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="page-head"><h1>お問い合わせ・支援</h1><p>ご意見・ご要望、不具合のご報告、寺社情報の誤りなど、お気軽にお送りください。</p></div>
+  <div class="cols">
+    <section class="box">
+      <h2>お問い合わせ</h2>
+      <p>ご意見・ご要望、不具合のご報告、寺社情報の誤りなどは、こちらのフォームからお送りください。必要な場合はメールでお返事します。</p>
+      <div id="formBox"></div>
+    </section>
+    <div>
+      <section class="box support">
+        <h2>運営を支援する</h2>
+        <p>サーバー代や地図・AI の利用料にあてさせていただきます。応援いただけるとうれしいです。</p>
+        <div class="links" id="links"></div>
+      </section>
+      <section class="op" id="op"></section>
+    </div>
+  </div>
+</main>
+<script>
+  // JavaScript の読み込みに失敗したとき（ファイルの入れ忘れ・古いキャッシュなど）に知らせる
+  function showLoadErr(msg) {
+    if (window.__appReady || document.getElementById('loadErr')) return;
+    var d = document.createElement('div'); d.id = 'loadErr';
+    d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#fff3f0;color:#7a1d12;border:1px solid #d23a26;border-radius:10px;padding:10px 12px;font:14px/1.6 sans-serif';
+    d.textContent = 'ページの読み込みに失敗しました。再読み込み（Ctrl+Shift+R）を試し、直らなければ js フォルダのファイルがすべて最新か確かめてください。詳細: ' + (msg || 'ファイルが見つからないか、古いままです');
+    (document.body || document.documentElement).appendChild(d);
+  }
+  addEventListener('error', function (e) { setTimeout(function () { showLoadErr(e.message); }, 0); });
+  addEventListener('load', function () { setTimeout(function () { showLoadErr(''); }, 3000); });
+</script>
+<script type="module" src="js/contact.js"></script>
+</body>
+</html>

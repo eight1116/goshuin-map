@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>コレクション | 御朱印マップ</title>
+<meta name="description" content="集めた御朱印を、登録した順・いただいた順に並べて見られます。">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#d23a26">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@700;900&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<style>
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; margin-bottom: 18px; }
+.stats > div { padding: 14px 10px; text-align: center; border-inline-end: 1px solid var(--line); }
+.stats > div:last-child { border: 0; }
+.stats b { display: block; font: 900 clamp(26px, 5vw, 40px)/1.1 "Zen Old Mincho", serif; }
+.stats .s b { color: var(--shu); }
+.stats span { font-size: 13px; color: var(--mute); }
+.bar { height: 6px; background: var(--line); border-radius: 3px; margin: 6px auto 0; max-width: 120px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--shu); }
+.ctl { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+.ctl .fld { flex: 1 1 220px; }
+.ctl select { min-height: 46px; }
+.sortbtns { display: flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.sortbtns button { min-height: 46px; padding: 0 16px; border: 0; background: transparent; font-weight: 700; font-size: 14px; }
+.sortbtns button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.grp { font: 900 20px/1.2 "Zen Old Mincho", serif; margin: 26px 0 12px; display: flex; align-items: baseline; gap: 10px; }
+.grp span { font: 500 13px "Noto Sans JP", sans-serif; color: var(--mute); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr)); gap: 16px; }
+.card { display: grid; gap: 6px; text-align: start; border: 0; background: transparent; padding: 0; }
+.card .img { aspect-ratio: 3 / 4; border-radius: 12px; background: var(--card) center / cover no-repeat; border: 1px solid var(--line); position: relative; }
+.card .no { position: absolute; left: 8px; top: 8px; background: rgb(0 0 0 / .6); color: #fff; font-size: 12px; font-weight: 700; border-radius: 6px; padding: 1px 7px; }
+.card h3 { font-size: 17px; margin-top: 2px; }
+.card p { margin: 0; font-size: 13px; color: var(--mute); }
+.empty { border: 2px dashed var(--line); border-radius: 18px; padding: 36px 18px; text-align: center; color: var(--mute); }
+.detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 20px; padding: 22px; }
+.detail img { width: 100%; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
+@media (max-width: 640px) { .detail { grid-template-columns: minmax(0, 1fr); } .detail img { max-width: 280px; } }
+.dl dt { font-size: 12px; color: var(--mute); margin-top: 10px; }
+.dl dd { margin: 0; }
+.acts { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.acts .danger { margin-inline-start: auto; }
+.err { color: var(--shu); font-size: 14px; }
+.backup { margin: 40px 0 48px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); padding: 22px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: center; }
+.backup p { margin: 6px 0 0; }
+.bk-acts { display: grid; gap: 10px; }
+.bk-acts label { cursor: pointer; }
+.warn { color: var(--shu); font-weight: 700; }
+@media (max-width: 640px) { .backup { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="page-head"><h1>コレクション</h1><p>いただいた御朱印を、登録した順・取得した順に並べて見返せます。ページの下でバックアップもできます。</p></div>
+  <div id="app" hidden>
+    <div class="stats">
+      <div class="s"><b id="sAll">0</b><span>御朱印</span></div>
+      <div><b id="sShrine">0</b><span>神社</span></div>
+      <div><b id="sTemple">0</b><span>寺院</span></div>
+      <div><b id="sPref">0</b><span>都道府県 /47</span><div class="bar"><i id="prefBar" style="width:0"></i></div></div>
+    </div>
+    <div class="ctl">
+      <div class="sortbtns" role="group" aria-label="並び替えの基準">
+        <button type="button" data-sort="created" aria-pressed="true">登録順</button>
+        <button type="button" data-sort="acquired" aria-pressed="false">取得順</button>
+      </div>
+      <div class="sortbtns" role="group" aria-label="並び順">
+        <button type="button" data-dir="desc" aria-pressed="true">新しい順</button>
+        <button type="button" data-dir="asc" aria-pressed="false">古い順</button>
+      </div>
+      <div class="chips" role="group" aria-label="種類">
+        <button type="button" data-k="all" aria-pressed="true">すべて</button><button type="button" data-k="神社" aria-pressed="false">神社</button><button type="button" data-k="寺院" aria-pressed="false">寺院</button>
+      </div>
+    </div>
+    <div class="ctl">
+      <label class="fld"><span class="sr">検索</span><input id="q" type="search" placeholder="寺社名・住所・メモで検索"></label>
+      <label class="fld" style="flex:0 1 200px"><span class="sr">都道府県</span><select id="pref"><option value="">すべての都道府県</option></select></label>
+    </div>
+    <div id="out"></div>
+    <section class="backup" aria-labelledby="bkH">
+      <div><h2 id="bkH">バックアップ</h2>
+        <p>記録と写真はこのブラウザの中だけに保存されています。スマホとPCで記録をそろえるときや機種変更のときは、書き出したファイルをもう一方の端末で読み込んでください。</p>
+        <p id="bkNote" class="mute small"></p></div>
+      <div class="bk-acts"><button class="btn p" type="button" id="bkOut">バックアップを書き出す</button>
+        <label class="btn" tabindex="0">バックアップを読み込む<input type="file" id="bkIn" accept="application/json,.json" hidden></label></div>
+    </section>
+  </div>
+</main>
+
+<dialog class="dlg" id="dlg" style="width:min(880px,calc(100vw - 20px))">
+  <button class="dlg-x" type="button" id="dlgX" aria-label="閉じる">×</button>
+  <div class="detail">
+    <div><img id="dImg" alt=""></div>
+    <div>
+      <div id="view">
+        <span class="tag" id="dKind"></span>
+        <h2 id="dName" style="margin-top:6px"></h2>
+        <dl class="dl">
+          <dt>住所</dt><dd id="dAddr"></dd>
+          <dt>取得日</dt><dd id="dAcq"></dd>
+          <dt id="dFeeL" hidden>初穂料</dt><dd id="dFee" hidden></dd>
+          <dt id="dWebL" hidden>公式サイト</dt><dd id="dWeb" hidden><a id="dWebA" target="_blank" rel="noopener"></a></dd>
+          <dt>登録日</dt><dd id="dCreated"></dd>
+          <dt>メモ</dt><dd id="dMemo"></dd>
+          <dt>読み取った文字</dt><dd id="dRead" class="small mute"></dd>
+        </dl>
+        <div class="acts"><a class="btn s" id="dMap" href="#">マップで見る</a><a class="btn s ghost" id="dOsm" target="_blank" rel="noopener">Google マップ</a><button class="btn s" type="button" id="editBtn">編集</button></div>
+      </div>
+      <form id="edit" hidden>
+        <div class="grid2">
+          <label class="fld w">寺社名<input id="eName" required></label>
+          <label class="fld">種類<select id="eKind"><option>神社</option><option>寺院</option><option>その他</option></select></label>
+          <label class="fld">取得日<input id="eDate" type="date"></label>
+          <label class="fld">郵便番号<input id="eZip" inputmode="numeric"></label>
+          <label class="fld">都道府県<input id="ePref"></label>
+          <label class="fld w">市区町村<input id="eCity"></label>
+          <label class="fld w">住所（番地まで）<input id="eAddr"></label>
+          <label class="fld">緯度<input id="eLat" inputmode="decimal"></label>
+          <label class="fld">経度<input id="eLng" inputmode="decimal"></label>
+          <label class="fld w">メモ<textarea id="eMemo" rows="3"></textarea></label>
+        </div>
+        <p class="err" id="eErr"></p>
+        <div class="acts"><button class="btn s danger" type="button" id="delBtn">削除</button><button class="btn s ghost" type="button" id="cancelEdit">やめる</button><button class="btn s p" type="submit">保存</button></div>
+      </form>
+    </div>
+  </div>
+</dialog>
+<style>.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }</style>
+<script>
+  // JavaScript の読み込みに失敗したとき（ファイルの入れ忘れ・古いキャッシュなど）に知らせる
+  function showLoadErr(msg) {
+    if (window.__appReady || document.getElementById('loadErr')) return;
+    var d = document.createElement('div'); d.id = 'loadErr';
+    d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#fff3f0;color:#7a1d12;border:1px solid #d23a26;border-radius:10px;padding:10px 12px;font:14px/1.6 sans-serif';
+    d.textContent = 'ページの読み込みに失敗しました。再読み込み（Ctrl+Shift+R）を試し、直らなければ js フォルダのファイルがすべて最新か確かめてください。詳細: ' + (msg || 'ファイルが見つからないか、古いままです');
+    (document.body || document.documentElement).appendChild(d);
+  }
+  addEventListener('error', function (e) { setTimeout(function () { showLoadErr(e.message); }, 0); });
+  addEventListener('load', function () { setTimeout(function () { showLoadErr(''); }, 3000); });
+</script>
+<script type="module" src="js/list.js"></script>
+</body>
+</html>

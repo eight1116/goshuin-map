@@ -1,0 +1,10 @@
+{
+  "version": "20261223-229",
+  "prefectures": [
+    {
+      "code": "01",
+      "name": "北海道",
+      "file": "01.csv"
+    }
+  ]
+}

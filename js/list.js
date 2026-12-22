@@ -1,6 +1,7 @@
 import { $, $$, esc, fmtDate, mountChrome, toast, PREFS, prefOf, normPref } from './common.js';
 import { listAll, save, removeOne, imageUrl, exportBackup, importBackup, backupState } from './store.js';
-import { osmLink } from './geo.js';
+import { setMapLink } from './geo.js';
+import { loadPlaces, feeLabel, fmtFee, safeUrl } from './places.js';
 
 mountChrome('list');
 
@@ -13,6 +14,9 @@ async function init() {
   // 登録順の通し番号（1 = 最初に登録した御朱印）
   let serial = new Map();
 
+  // 寺社データ（初穂料・公式サイトの表示用）。読めなくても一覧は表示する
+  let placeById = new Map();
+  loadPlaces().then((r) => { placeById = new Map(r.places.map((p) => [p.id, p])); }).catch(() => {});
   try { all = await listAll(); }
   catch (e) { $('#out').innerHTML = `<p class="err">記録を読み込めませんでした: ${esc(e.message)}</p>`; return; }
   renumber();
@@ -96,11 +100,17 @@ async function init() {
     $('#dName').textContent = g.name;
     $('#dAddr').textContent = [g.postal_code ? '〒' + g.postal_code : '', g.address || [g.prefecture, g.city].filter(Boolean).join('')].filter(Boolean).join(' ') || '—';
     $('#dAcq').textContent = fmtDate(g.acquired_on);
+    const pl = g.place_id ? placeById.get(g.place_id) : null;
+    const fee = fmtFee(pl?.fee), web = safeUrl(pl?.website);
+    $('#dFeeL').textContent = feeLabel(g.kind); $('#dFee').textContent = fee;
+    $('#dFeeL').hidden = $('#dFee').hidden = !fee;
+    $('#dWebA').href = web || '#'; $('#dWebA').textContent = web.replace(/^https?:\/\//, '').replace(/\/$/, '');
+    $('#dWebL').hidden = $('#dWeb').hidden = !web;
     $('#dCreated').textContent = fmtDate(g.created_at);
     $('#dMemo').textContent = g.memo || '—';
     $('#dRead').textContent = g.read_text ? g.read_text.replace(/\n/g, ' / ') : '—';
     $('#dMap').href = isFinite(g.lat) ? `map.html#${g.lat},${g.lng},16` : 'map.html';
-    $('#dOsm').href = isFinite(g.lat) ? osmLink(g.lat, g.lng) : 'https://www.openstreetmap.org/';
+    if (isFinite(g.lat)) { setMapLink($('#dOsm'), g.lat, g.lng); $('#dOsm').hidden = false; } else $('#dOsm').hidden = true;
     $('#view').hidden = false; $('#edit').hidden = true;
     history.replaceState(null, '', '#' + g.id);
     if (!dlg.open) dlg.showModal();

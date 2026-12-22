@@ -56,7 +56,7 @@ export function loadPlaces() {
   if (!cache) cache = (async () => {
     let index;
     try { index = await (await fetch('data/index.json', { cache: 'no-cache' })).json(); }
-    catch { return { places: [], prefectures: [], error: 'index' }; }
+    catch { return { places: [], all: [], prefectures: [], error: 'index' }; }
     const prefs = Array.isArray(index.prefectures) ? index.prefectures : [];
     const failed = [];
     const v = index.version ? `?v=${encodeURIComponent(index.version)}` : '';
@@ -70,17 +70,20 @@ export function loadPlaces() {
       } catch (e) { failed.push(`${p.file}（読み込めません: ${e.message || e}）`); return []; }
     }));
     const places = [];
+    const all = []; // 御朱印欄が空の寺社も含む全件（「○○にて授与」の授与場所を探すため）
     const seen = new Set();
     let total = 0, noGoshuin = 0;
     for (const o of loaded.flat()) {
       const lat = parseFloat(o.lat), lng = parseFloat(o.lng);
       total++;
-      if (!hasGoshuin(o.goshuin)) { noGoshuin++; continue; }
-      if (!o.id || !o.name || !isFinite(lat) || !isFinite(lng) || seen.has(o.id)) continue;
+      if (!o.id || !o.name || !isFinite(lat) || !isFinite(lng) || seen.has(o.id)) { if (!hasGoshuin(o.goshuin)) noGoshuin++; continue; }
       seen.add(o.id);
-      places.push({ ...o, lat, lng, kind: ['神社', '寺院'].includes(o.kind) ? o.kind : 'その他' });
+      const rec = { ...o, lat, lng, kind: ['神社', '寺院'].includes(o.kind) ? o.kind : 'その他' };
+      all.push(rec);
+      if (!hasGoshuin(o.goshuin)) { noGoshuin++; continue; }
+      places.push(rec);
     }
-    return { places, prefectures: prefs, total, noGoshuin, failed };
+    return { places, all, prefectures: prefs, total, noGoshuin, failed };
   })();
   return cache;
 }

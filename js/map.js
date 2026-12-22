@@ -134,7 +134,7 @@ function render() {
 $('#places').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-key]'); if (!b) return;
   const m = markers.get(b.dataset.key); if (!m) return;
-  openKey = b.dataset.key;
+  openKey = b.dataset.key; userMoved = true;
   m.openPopup();
   map.setView(m.getLatLng(), Math.max(map.getZoom(), 16));
   if (matchMedia('(max-width: 820px)').matches) $('#map').scrollIntoView({ behavior: 'smooth' });
@@ -148,6 +148,7 @@ $$('.chips [data-k]').forEach((b) => b.onclick = () => { kind = b.dataset.k; $$(
 $('#searchForm').onsubmit = async (e) => {
   e.preventDefault();
   const q = $('#q').value.trim(); if (!q) return;
+  userMoved = true;
   $('#msg').textContent = '検索中…';
   try {
     const r = await geocode(q);
@@ -156,19 +157,46 @@ $('#searchForm').onsubmit = async (e) => {
     $('#msg').textContent = r[0].display;
   } catch { $('#msg').textContent = '検索できませんでした。'; }
 };
+// ---- 現在地（ページを開いたら自動で表示し、動きに合わせて更新） ----
+let me = null, meRing = null, watchId = null, follow = !hadHash, userMoved = false;
+// 利用者が地図をドラッグ・検索・一覧から移動したら、現在地へ勝手に戻さない
+map.on('dragstart', () => { userMoved = true; });
+map.getContainer().addEventListener('wheel', () => { userMoved = true; }, { passive: true });
+const setView = (ll, z) => map.setView(ll, z);
+function showMe(p) {
+  const ll = [p.coords.latitude, p.coords.longitude];
+  const acc = Math.min(p.coords.accuracy || 0, 2000);
+  if (!me) {
+    meRing = L.circle(ll, { radius: acc, color: '#2a7de1', weight: 1, fillColor: '#2a7de1', fillOpacity: 0.12, interactive: false }).addTo(map);
+    me = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 3, fillColor: '#2a7de1', fillOpacity: 1, interactive: false }).addTo(map);
+  } else { me.setLatLng(ll); meRing.setLatLng(ll).setRadius(acc); }
+  // 最初の1回だけ現在地へ移動（地図を自分で動かしたあとは勝手に動かさない）
+  if (follow && !userMoved) setView(ll, Math.max(map.getZoom(), 15));
+  follow = false;
+}
+function startWatch(onError) {
+  if (!navigator.geolocation) { onError && onError('この端末では現在地を使えません。'); return; }
+  if (watchId != null) navigator.geolocation.clearWatch(watchId);
+  watchId = navigator.geolocation.watchPosition(showMe, (err) => {
+    if (watchId != null && err.code === err.PERMISSION_DENIED) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+    onError && onError(err.code === err.PERMISSION_DENIED
+      ? '現在地を表示するには、ブラウザの設定でこのサイトの位置情報を許可してください。'
+      : '現在地を取得できませんでした。');
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+}
+// 開いたときに現在地を表示（失敗しても何も言わない。位置情報を使えるのは https のページだけ）
+startWatch(null);
 $('#locate').onclick = () => {
-  if (!navigator.geolocation) { $('#msg').textContent = 'この端末では現在地を使えません。'; return; }
-  $('#msg').textContent = '現在地を取得中…';
-  navigator.geolocation.getCurrentPosition(
-    (p) => { map.setView([p.coords.latitude, p.coords.longitude], 15); L.circleMarker([p.coords.latitude, p.coords.longitude], { radius: 7, color: '#fff', weight: 3, fillColor: '#2a7de1', fillOpacity: 1 }).addTo(map); },
-    () => { $('#msg').textContent = '現在地を取得できませんでした（位置情報の許可を確認してください）。'; },
-    { enableHighAccuracy: true, timeout: 10000 });
+  follow = true; userMoved = false;
+  if (me) { setView(me.getLatLng(), Math.max(map.getZoom(), 15)); follow = false; }
+  else $('#msg').textContent = '現在地を取得中…';
+  startWatch((m) => { $('#msg').textContent = m; });
 };
 
 // ---- 自分の御朱印 ----
 (async () => {
   try { mine = await loadMyGoshuin(); } catch { $('#msg').textContent = '記録を読み込めませんでした。'; }
-  if (!hadHash && mine.some((g) => isFinite(g.lat))) {
+  if (!hadHash && !me && mine.some((g) => isFinite(g.lat))) {
     const pts = mine.filter((g) => isFinite(g.lat)).map((g) => [g.lat, g.lng]);
     map.fitBounds(pts, { padding: [40, 40], maxZoom: 14 });
   }

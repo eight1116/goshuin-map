@@ -1,8 +1,8 @@
 /* global L */
 import { $, $$, esc, fmtDate, mountChrome, loadMyGoshuin } from './common.js';
 import { imageUrl } from './store.js';
-import { geocode, nameScore, distance, osmLink, reverseGeocode } from './geo.js';
-import { loadPlaces } from './places.js';
+import { geocode, nameScore, distance, setMapLink, reverseGeocode } from './geo.js';
+import { loadPlaces, feeLabel, fmtFee, safeUrl } from './places.js';
 import { addOsmLayer, collectedIcon } from './pins.js';
 
 mountChrome('map');
@@ -55,7 +55,7 @@ function popupFor(item) {
     const d = document.createElement('p'); d.textContent = `取得日 ${fmtDate(g.acquired_on)}`; el.append(d);
   }
   if (!item.got) {
-    for (const [label, v] of [['御朱印', item.goshuin], ['受付', item.hours], ['メモ', item.note]]) {
+    for (const [label, v] of [['御朱印', item.goshuin], ['受付', item.hours], [feeLabel(item.kind), fmtFee(item.fee)], ['メモ', item.note]]) {
       if (!v) continue;
       const p = document.createElement('p'); p.textContent = `${label}: ${v}`; el.append(p);
     }
@@ -72,8 +72,13 @@ function popupFor(item) {
     }).catch(() => { ad.textContent = '住所を取得できませんでした'; });
   }
   const links = document.createElement('p');
-  const osm = document.createElement('a'); osm.href = osmLink(item.lat, item.lng); osm.target = '_blank'; osm.rel = 'noopener'; osm.textContent = 'OpenStreetMap で開く';
+  const osm = setMapLink(document.createElement('a'), item.lat, item.lng); osm.textContent = 'Google マップで開く';
   links.append(osm);
+  const web = safeUrl(item.website || item.got?.website);
+  if (web) {
+    const a = document.createElement('a'); a.href = web; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '公式サイト';
+    links.append('　', a);
+  }
   el.append(links);
   if (item.got) {
     const a = document.createElement('a'); a.className = 'btn p'; a.href = `list.html#${encodeURIComponent(item.got.id)}`; a.textContent = 'コレクションで見る'; el.append(a);
@@ -110,7 +115,8 @@ function render() {
     const m = L.circleMarker([it.lat, it.lng], { renderer: dots, radius: 7, color: '#fff', weight: 2, fillColor: it.kind === '寺院' ? '#6b655d' : '#d98c80', fillOpacity: 1 }).bindPopup(() => popupFor(it), { maxWidth: 260 });
     todoLayer.addLayer(m); markers.set(it.key, track(m, it.key));
   }
-  if (keep && markers.has(keep)) markers.get(keep).openPopup();
+  // 描き直し中は地図の移動が終わっていないことがあるため、次のフレームで開き直す
+  if (keep && markers.has(keep)) { openKey = keep; requestAnimationFrame(() => { const m = markers.get(keep); if (m && openKey === keep && !m.isPopupOpen()) m.openPopup(); }); }
 
   // 一覧（表示範囲内、中心に近い順）
   const b = map.getBounds(), c = map.getCenter();
@@ -168,8 +174,15 @@ $('#locate').onclick = () => {
   render();
   const r = await loadPlaces();
   places = r.places;
-  $('#msg').innerHTML = places.length
+  const why = [];
+  if (r.error === 'index') why.push('data/index.json を読み込めません（ファイルを直接開いている場合は、GitHub Pages などのサーバー上で開いてください）');
+  else if (!r.prefectures.length) why.push('data/index.json の prefectures にファイルが登録されていません');
+  for (const f of r.failed || []) why.push(f);
+  if (r.noGoshuin) why.push(`御朱印の欄（goshuin）が空欄か「なし」の ${r.noGoshuin}件は地図に出していません`);
+  if (why.length) console.info('[寺社データ]', why.join(' / '));
+  $('#msg').innerHTML = (places.length
     ? `御朱印のある寺社 ${places.length}件（${esc(r.prefectures.map((p) => p.name).join('・'))}）を掲載しています。載っていない寺社は<a href="contact.html">お問い合わせ</a>から教えてください。`
-    : '御朱印のある寺社のデータはまだ準備中です。記録した御朱印は地図に表示されます。';
+    : '御朱印のある寺社のデータはまだ準備中です。記録した御朱印は地図に表示されます。')
+    + (why.length && new URLSearchParams(location.search).has('debug') ? `<br><small>確認: ${esc(why.join(' / '))}</small>` : '');
   render();
 })();

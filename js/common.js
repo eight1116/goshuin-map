@@ -17,9 +17,13 @@ export function today() {
 }
 export function fmtDate(s) {
   if (!s) return '—';
-  const d = String(s).length > 10 ? new Date(s) : null; // 日時は現地時刻の日付で表示
-  const [y, m, dd] = d ? [d.getFullYear(), d.getMonth() + 1, d.getDate()] : String(s).split('-').map(Number);
-  return `${y}年${m}月${dd}日`;
+  const t = String(s).trim();
+  // 日付だけ（2026-12-14、2026/12/14、2026.12.14、2026年12月14日）はそのまま読む
+  const m0 = t.match(/^(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?$/);
+  if (m0) return `${+m0[1]}年${+m0[2]}月${+m0[3]}日`;
+  const d = new Date(t); // 日時は現地時刻の日付で表示
+  if (isNaN(d)) return t; // 読めない書き方はそのまま表示
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
 }
 
 export const KINDS = ['神社', '寺院', 'その他'];

@@ -16,7 +16,8 @@
 <link rel="stylesheet" href="css/style.css">
 <style>
 .site-foot { display: none; }
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; height: calc(100dvh - var(--head-h)); }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: minmax(0, 1fr); height: calc(100dvh - var(--head-h)); flex: none; min-height: 0; }
+.mapwrap, .side { min-height: 0; } /* 一覧が長くなっても地図の高さを画面に収める */
 #map { height: 100%; z-index: 0; }
 .side { border-inline-start: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
 .side-top { padding: 14px 16px 10px; display: grid; gap: 10px; border-bottom: 1px solid var(--line); }

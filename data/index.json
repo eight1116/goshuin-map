@@ -1,0 +1,15 @@
+{
+  "version": "20270101-452",
+  "prefectures": [
+    {
+      "code": "01",
+      "name": "北海道",
+      "file": "01.csv"
+    },
+    {
+      "code": "47",
+      "name": "沖縄県",
+      "file": "47.csv"
+    }
+  ]
+}
